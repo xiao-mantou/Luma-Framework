@@ -82,13 +82,14 @@ jobs:
         run: |
           $vcxproj = "Source/Games/${{ matrix.game }}/${{ matrix.game }}.vcxproj"
           msbuild $vcxproj /p:Configuration=Publishing-Release /p:Platform=x64 /m /v:minimal
+          Get-ChildItem -Recurse -Filter *.addon | Select-Object FullName
 
       - name: Upload ${{ matrix.game }} artifact
         uses: actions/upload-artifact@v4
         with:
           name: Luma-${{ matrix.game }}
           path: |
-            Binaries/**/Luma-*.addon
+            **/*.addon
             Shaders/${{ matrix.game }}/**
           if-no-files-found: warn
           compression-level: 0

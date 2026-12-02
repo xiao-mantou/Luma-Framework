@@ -1,6 +1,7 @@
 #define GAME_NFS2015 1
 
 #define ENABLE_NGX 1
+#define ENABLE_POST_DRAW_DISPATCH_CALLBACK 1
 
 #include "..\..\Core\core.hpp"
 
@@ -11,6 +12,8 @@ namespace
    struct GameDeviceDataNFS2015 final : public GameDeviceData
    {
       bool dlaa_drew_this_frame = false;
+      uint32_t taa_hits = 0;
+      const char* status = "Waiting for 0x060ACA92";
    };
 
    GameDeviceDataNFS2015& GetGameDeviceData(DeviceData& device_data)
@@ -63,8 +66,19 @@ public:
       }
 
       auto& gd = GetGameDeviceData(device_data);
-      if (gd.dlaa_drew_this_frame || device_data.sr_type == SR::Type::None || device_data.sr_suppressed)
+      gd.taa_hits++;
+      if (gd.dlaa_drew_this_frame)
       {
+         return DrawOrDispatchOverrideType::None;
+      }
+      if (device_data.sr_type == SR::Type::None)
+      {
+         gd.status = "sr_type=None (select DLSS in Luma > Super Resolution)";
+         return DrawOrDispatchOverrideType::None;
+      }
+      if (device_data.sr_suppressed)
+      {
+         gd.status = "SR suppressed by core";
          return DrawOrDispatchOverrideType::None;
       }
 
@@ -72,6 +86,7 @@ public:
       auto* impl = sr_implementations.count(device_data.sr_type) ? sr_implementations[device_data.sr_type].get() : nullptr;
       if (!instance || !impl)
       {
+         gd.status = "no SR instance/impl";
          return DrawOrDispatchOverrideType::None;
       }
 
@@ -108,10 +123,20 @@ public:
       if (impl->Draw(instance, native_device_context, draw_data))
       {
          gd.dlaa_drew_this_frame = true;
+         gd.status = "DLAA Active";
          return DrawOrDispatchOverrideType::Replaced;
       }
 
+      gd.status = "impl->Draw returned false";
       return DrawOrDispatchOverrideType::None;
+   }
+
+   void DrawImGuiSettings(DeviceData& device_data) override
+   {
+      auto& gd = GetGameDeviceData(device_data);
+      ImGui::Text("NFS2015 TAA (0x060ACA92) hits: %u", gd.taa_hits);
+      ImGui::Text("SR type: %d (DLSS = %d)", static_cast<int>(device_data.sr_type), static_cast<int>(SR::Type::DLSS));
+      ImGui::Text("Status: %s", gd.status);
    }
 };
 

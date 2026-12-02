@@ -46,7 +46,7 @@ public:
       GetGameDeviceData(device_data).dlaa_drew_this_frame = false;
    }
 
-   DrawOrDispatchOverrideType OnDrawOrDispatchCustom(
+   DrawOrDispatchOverrideType OnDrawOrDispatch(
       ID3D11Device* native_device,
       ID3D11DeviceContext* native_device_context,
       CommandListData& cmd_list_data,
@@ -119,10 +119,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
 {
    if (ul_reason_for_call == DLL_PROCESS_ATTACH)
    {
-      Globals::SetGlobals(PROJECT_NAME, "Need for Speed (2015)");
-      Globals::VERSION = 1;
-
-      shader_define_data = {};
+      Globals::SetGlobals(PROJECT_NAME, "Need for Speed (2015)", "", 1);
 
       game = new NeedForSpeed2015();
    }

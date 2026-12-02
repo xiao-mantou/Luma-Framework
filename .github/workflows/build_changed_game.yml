@@ -1,0 +1,94 @@
+name: Build Changed Game
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'Source/Games/**'
+      - 'Shaders/**'
+  workflow_dispatch:
+    inputs:
+      game:
+        description: 'Game folder name under Source/Games (e.g. Need for Speed 2015)'
+        required: true
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.detect.outputs.matrix }}
+      has_games: ${{ steps.detect.outputs.has_games }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Detect changed games
+        id: detect
+        shell: pwsh
+        run: |
+          $games = [System.Collections.Generic.HashSet[string]]::new()
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $g = "${{ inputs.game }}".Trim()
+            if ($g -and (Test-Path "Source/Games/$g/$g.vcxproj")) {
+              [void]$games.Add($g)
+            }
+          } else {
+            $changed = @(git diff --name-only HEAD^1 HEAD)
+            foreach ($f in $changed) {
+              if ($f -match '^(?:Source/Games|Shaders)/([^/]+)/') {
+                $g = $matches[1]
+                if ($g -notin @('_Template', 'Global', 'Includes') -and (Test-Path "Source/Games/$g/$g.vcxproj")) {
+                  [void]$games.Add($g)
+                }
+              }
+            }
+          }
+          if ($games.Count -eq 0) {
+            "has_games=false" >> $env:GITHUB_OUTPUT
+            "matrix={""include"":[]}" >> $env:GITHUB_OUTPUT
+          } else {
+            $include = @($games | ForEach-Object { @{ game = $_ } })
+            $json = @{ include = $include } | ConvertTo-Json -Compress
+            "has_games=true" >> $env:GITHUB_OUTPUT
+            "matrix=$json" >> $env:GITHUB_OUTPUT
+          }
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.has_games == 'true'
+    name: Build (${{ matrix.game }})
+    runs-on: windows-2025-vs2026
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build ${{ matrix.game }} (Publishing-Release x64)
+        shell: pwsh
+        run: |
+          $vcxproj = "Source/Games/${{ matrix.game }}/${{ matrix.game }}.vcxproj"
+          msbuild $vcxproj /p:Configuration=Publishing-Release /p:Platform=x64 /m /v:minimal
+
+      - name: Upload ${{ matrix.game }} artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Luma-${{ matrix.game }}
+          path: |
+            Binaries/x64-Publishing-Release/Luma-*.addon
+            Shaders/${{ matrix.game }}/**
+          if-no-files-found: warn
+          compression-level: 0

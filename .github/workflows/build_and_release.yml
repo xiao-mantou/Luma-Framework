@@ -6,8 +6,6 @@ on:
     paths:
       - 'Source/Games/Euro Truck Simulator 2/**'
       - 'Shaders/Euro Truck Simulator 2/**'
-      - 'Source/Games/Need for Speed 2015/**'
-      - 'Shaders/Need for Speed 2015/**'
       # Shared code also changes how ETS2 compiles, so rebuild on those too.
       - 'Source/Core/**'
       - 'Shaders/Global/**'
@@ -48,7 +46,7 @@ jobs:
       id: plan
       shell: pwsh
       env:
-        LUMA_ONLY_GAME: Need for Speed 2015
+        LUMA_ONLY_GAME: Euro Truck Simulator 2
         LUMA_ONLY_CONFIG: Publishing-Release
       run: ./.github/scripts/plan-build.ps1
 

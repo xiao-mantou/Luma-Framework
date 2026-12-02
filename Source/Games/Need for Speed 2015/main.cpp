@@ -1,0 +1,133 @@
+#define GAME_NFS2015 1
+
+#define ENABLE_NGX 1
+
+#include "..\..\Core\core.hpp"
+
+namespace
+{
+   const uint32_t kTaaResolveCsHash = 0x060ACA92;
+
+   struct GameDeviceDataNFS2015 final : public GameDeviceData
+   {
+      bool dlaa_drew_this_frame = false;
+   };
+
+   GameDeviceDataNFS2015& GetGameDeviceData(DeviceData& device_data)
+   {
+      return *static_cast<GameDeviceDataNFS2015*>(device_data.game);
+   }
+} // namespace
+
+class NeedForSpeed2015 final : public Game
+{
+public:
+   void OnInit(bool async) override
+   {
+      std::vector<ShaderDefineData> game_shader_defines_data = {
+         {"ENABLE_DLAA", '1', true, false, "Enable Luma DLAA / TAA replacement", 1},
+      };
+      shader_defines_data.append_range(game_shader_defines_data);
+
+      GetShaderDefineData(POST_PROCESS_SPACE_TYPE_HASH).SetDefaultValue('0');
+      GetShaderDefineData(EARLY_DISPLAY_ENCODING_HASH).SetDefaultValue('0');
+      GetShaderDefineData(VANILLA_ENCODING_TYPE_HASH).SetDefaultValue('0');
+      GetShaderDefineData(GAMMA_CORRECTION_TYPE_HASH).SetDefaultValue('0');
+      GetShaderDefineData(UI_DRAW_TYPE_HASH).SetDefaultValue('0');
+   }
+
+   void OnCreateDevice(ID3D11Device* native_device, DeviceData& device_data) override
+   {
+      device_data.game = new GameDeviceDataNFS2015();
+   }
+
+   void OnPresent(ID3D11Device* native_device, DeviceData& device_data) override
+   {
+      GetGameDeviceData(device_data).dlaa_drew_this_frame = false;
+   }
+
+   DrawOrDispatchOverrideType OnDrawOrDispatchCustom(
+      ID3D11Device* native_device,
+      ID3D11DeviceContext* native_device_context,
+      CommandListData& cmd_list_data,
+      DeviceData& device_data,
+      reshade::api::shader_stage stages,
+      const ShaderHashesList<OneShaderPerPipeline>& original_shader_hashes,
+      bool is_custom_pass,
+      bool& updated_cbuffers,
+      std::function<void()>* original_draw_dispatch_func) override
+   {
+      if (!original_shader_hashes.Contains(kTaaResolveCsHash, reshade::api::shader_stage::compute))
+      {
+         return DrawOrDispatchOverrideType::None;
+      }
+
+      auto& gd = GetGameDeviceData(device_data);
+      if (gd.dlaa_drew_this_frame || device_data.sr_type == SR::Type::None || device_data.sr_suppressed)
+      {
+         return DrawOrDispatchOverrideType::None;
+      }
+
+      auto* instance = device_data.GetSRInstanceData();
+      auto* impl = sr_implementations.count(device_data.sr_type) ? sr_implementations[device_data.sr_type].get() : nullptr;
+      if (!instance || !impl)
+      {
+         return DrawOrDispatchOverrideType::None;
+      }
+
+      com_ptr<ID3D11ShaderResourceView> srvs[5] = {};
+      com_ptr<ID3D11UnorderedAccessView> uavs[4] = {};
+      native_device_context->CSGetShaderResources(0, 5, &srvs[0]);
+      native_device_context->CSGetUnorderedAccessViews(0, 4, &uavs[0]);
+
+      com_ptr<ID3D11Resource> depth_res;
+      com_ptr<ID3D11Resource> mv_res;
+      com_ptr<ID3D11Resource> color_res;
+      com_ptr<ID3D11Resource> out_res;
+
+      if (srvs[0]) srvs[0]->GetResource(&depth_res);
+      if (srvs[1]) srvs[1]->GetResource(&mv_res);
+      if (srvs[3]) srvs[3]->GetResource(&color_res);
+      if (uavs[2]) uavs[2]->GetResource(&out_res);
+
+      if (!depth_res || !mv_res || !color_res || !out_res)
+      {
+         return DrawOrDispatchOverrideType::None;
+      }
+
+      SR::SuperResolutionImpl::DrawData draw_data = {};
+      draw_data.source_color = color_res.get();
+      draw_data.output_color = out_res.get();
+      draw_data.depth_buffer = depth_res.get();
+      draw_data.motion_vectors = mv_res.get();
+      draw_data.jitter_x = 0.0f;
+      draw_data.jitter_y = 0.0f;
+      draw_data.render_width = static_cast<uint32_t>(device_data.render_resolution.x);
+      draw_data.render_height = static_cast<uint32_t>(device_data.render_resolution.y);
+
+      if (impl->Draw(instance, native_device_context, draw_data))
+      {
+         gd.dlaa_drew_this_frame = true;
+         return DrawOrDispatchOverrideType::Replaced;
+      }
+
+      return DrawOrDispatchOverrideType::None;
+   }
+};
+
+BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved)
+{
+   if (ul_reason_for_call == DLL_PROCESS_ATTACH)
+   {
+      Globals::SetGlobals(PROJECT_NAME, "Need for Speed (2015)");
+      Globals::VERSION = 1;
+
+      shader_define_data = {};
+
+      game = new NeedForSpeed2015();
+   }
+
+   CoreMain(hModule, ul_reason_for_call, lpReserved);
+
+   return TRUE;
+}

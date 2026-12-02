@@ -1,4 +1,4 @@
-﻿
+
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 18
 VisualStudioVersion = 18.5.11626.173
@@ -12,6 +12,8 @@ EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "_Template", "Source\Games\_Template\Template.vcxproj", "{08143144-3ABB-D7B3-815C-7A798924E8E6}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Euro Truck Simulator 2", "Source\Games\Euro Truck Simulator 2\Euro Truck Simulator 2.vcxproj", "{C4F1A8D2-7B36-4E90-9D5A-2E81B6F0C347}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Need for Speed 2015", "Source\Games\Need for Speed 2015\Need for Speed 2015.vcxproj", "{3B24CD55-E401-417C-9FF6-9821F7923746}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Quantum Break", "Source\Games\Quantum Break\Quantum Break.vcxproj", "{3898C29D-83BD-406E-B891-7E2D4BDB34DF}"
 EndProject
@@ -1138,3 +1140,4 @@ Global
 		SolutionGuid = {8B799422-BA66-3174-B21F-B9FA07C4B2E3}
 	EndGlobalSection
 EndGlobal
+

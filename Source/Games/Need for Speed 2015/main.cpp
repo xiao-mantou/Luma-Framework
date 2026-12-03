@@ -131,6 +131,33 @@ public:
          }
       }
 
+      static bool logged_once = false;
+      if (!logged_once)
+      {
+         logged_once = true;
+         auto log_tex = [](const char* name, ID3D11Resource* res) {
+            com_ptr<ID3D11Texture2D> tex;
+            if (res && SUCCEEDED(res->QueryInterface(IID_PPV_ARGS(&tex))) && tex)
+            {
+               D3D11_TEXTURE2D_DESC d = {};
+               tex->GetDesc(&d);
+               char buf[160];
+               sprintf_s(buf, "[NFS2015] %s: %ux%u fmt=%u bind=0x%x", name, d.Width, d.Height, static_cast<unsigned>(d.Format), d.BindFlags);
+               reshade::log::message(reshade::log::level::info, buf);
+            }
+         };
+         log_tex("depth(t0)", depth_res.get());
+         log_tex("mv(t1)", mv_res.get());
+         log_tex("color(t3)", color_res.get());
+         log_tex("out(u2)", out_res.get());
+      }
+
+      // Unbind CS UAVs/SRVs before DLSS evaluates on the same resources
+      ID3D11UnorderedAccessView* null_uavs[4] = {};
+      ID3D11ShaderResourceView* null_srvs[5] = {};
+      native_device_context->CSSetUnorderedAccessViews(0, 4, null_uavs, nullptr);
+      native_device_context->CSSetShaderResources(0, 5, null_srvs);
+
       if (impl->Draw(instance, native_device_context, draw_data))
       {
          gd.dlaa_drew_this_frame = true;

@@ -230,8 +230,22 @@ public:
          return DrawOrDispatchOverrideType::None;
       }
       draw_data.output_color = gd.sr_output_color.get();
+      draw_data.vert_fov = 1.047f;
+      draw_data.near_plane = 0.1f;
+      draw_data.far_plane = 1000.0f;
+      draw_data.frame_index = cb_luma_global_settings.FrameIndex;
 
-      if (impl->Draw(instance, native_device_context, draw_data))
+      DrawStateStack<DrawStateStackType::FullGraphics> graphics_state;
+      DrawStateStack<DrawStateStackType::Compute> compute_state;
+      graphics_state.Cache(native_device_context, device_data.uav_max_count);
+      compute_state.Cache(native_device_context, device_data.uav_max_count);
+
+      const bool drawn = impl->Draw(instance, native_device_context, draw_data);
+
+      graphics_state.Restore(native_device_context);
+      compute_state.Restore(native_device_context);
+
+      if (drawn)
       {
          native_device_context->CopyResource(out_res.get(), gd.sr_output_color.get());
          gd.dlaa_drew_this_frame = true;

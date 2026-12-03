@@ -17,6 +17,9 @@ namespace
       com_ptr<ID3D11Texture2D> typed_depth;
       uint32_t typed_depth_w = 0;
       uint32_t typed_depth_h = 0;
+      com_ptr<ID3D11Texture2D> sr_output_color;
+      uint32_t sr_out_w = 0;
+      uint32_t sr_out_h = 0;
    };
 
    GameDeviceDataNFS2015& GetGameDeviceData(DeviceData& device_data)
@@ -202,8 +205,35 @@ public:
          return DrawOrDispatchOverrideType::None;
       }
 
+      // Create dedicated SR output texture (like Mass Effect Andromeda)
+      if (!gd.sr_output_color || gd.sr_out_w != draw_data.render_width || gd.sr_out_h != draw_data.render_height)
+      {
+         D3D11_TEXTURE2D_DESC od = {};
+         od.Width = draw_data.render_width;
+         od.Height = draw_data.render_height;
+         od.MipLevels = 1;
+         od.ArraySize = 1;
+         od.Format = DXGI_FORMAT_R11G11B10_FLOAT;
+         od.SampleDesc.Count = 1;
+         od.Usage = D3D11_USAGE_DEFAULT;
+         od.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
+         gd.sr_output_color.reset();
+         if (SUCCEEDED(native_device->CreateTexture2D(&od, nullptr, &gd.sr_output_color)))
+         {
+            gd.sr_out_w = draw_data.render_width;
+            gd.sr_out_h = draw_data.render_height;
+         }
+      }
+      if (!gd.sr_output_color)
+      {
+         gd.status = "failed to create sr_output_color";
+         return DrawOrDispatchOverrideType::None;
+      }
+      draw_data.output_color = gd.sr_output_color.get();
+
       if (impl->Draw(instance, native_device_context, draw_data))
       {
+         native_device_context->CopyResource(out_res.get(), gd.sr_output_color.get());
          gd.dlaa_drew_this_frame = true;
          gd.status = "DLAA Active";
          return DrawOrDispatchOverrideType::Replaced;

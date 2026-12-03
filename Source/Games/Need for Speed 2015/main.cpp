@@ -14,6 +14,9 @@ namespace
       bool dlaa_drew_this_frame = false;
       uint32_t taa_hits = 0;
       const char* status = "Waiting for 0x060ACA92";
+      com_ptr<ID3D11Texture2D> typed_depth;
+      uint32_t typed_depth_w = 0;
+      uint32_t typed_depth_h = 0;
    };
 
    GameDeviceDataNFS2015& GetGameDeviceData(DeviceData& device_data)
@@ -110,10 +113,45 @@ public:
          return DrawOrDispatchOverrideType::None;
       }
 
+      // Convert R32_TYPELESS depth to R32_FLOAT for DLSS
+      ID3D11Resource* dlss_depth = depth_res.get();
+      com_ptr<ID3D11Texture2D> depth_tex;
+      if (SUCCEEDED(depth_res->QueryInterface(IID_PPV_ARGS(&depth_tex))) && depth_tex)
+      {
+         D3D11_TEXTURE2D_DESC dd = {};
+         depth_tex->GetDesc(&dd);
+         if (dd.Format == DXGI_FORMAT_R32_TYPELESS)
+         {
+            if (!gd.typed_depth || gd.typed_depth_w != dd.Width || gd.typed_depth_h != dd.Height)
+            {
+               D3D11_TEXTURE2D_DESC td = {};
+               td.Width = dd.Width;
+               td.Height = dd.Height;
+               td.MipLevels = 1;
+               td.ArraySize = 1;
+               td.Format = DXGI_FORMAT_R32_FLOAT;
+               td.SampleDesc.Count = 1;
+               td.Usage = D3D11_USAGE_DEFAULT;
+               td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+               gd.typed_depth.reset();
+               if (SUCCEEDED(native_device->CreateTexture2D(&td, nullptr, &gd.typed_depth)))
+               {
+                  gd.typed_depth_w = dd.Width;
+                  gd.typed_depth_h = dd.Height;
+               }
+            }
+            if (gd.typed_depth)
+            {
+               native_device_context->CopyResource(gd.typed_depth.get(), depth_res.get());
+               dlss_depth = gd.typed_depth.get();
+            }
+         }
+      }
+
       SR::SuperResolutionImpl::DrawData draw_data = {};
       draw_data.source_color = color_res.get();
       draw_data.output_color = out_res.get();
-      draw_data.depth_buffer = depth_res.get();
+      draw_data.depth_buffer = dlss_depth;
       draw_data.motion_vectors = mv_res.get();
       draw_data.jitter_x = 0.0f;
       draw_data.jitter_y = 0.0f;

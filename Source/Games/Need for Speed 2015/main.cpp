@@ -240,6 +240,19 @@ public:
       graphics_state.Cache(native_device_context, device_data.uav_max_count);
       compute_state.Cache(native_device_context, device_data.uav_max_count);
 
+      static bool logged_draw_args = false;
+      if (!logged_draw_args)
+      {
+         logged_draw_args = true;
+         char buf[256];
+         sprintf_s(buf, "[NFS2015] Pre-Draw: sr_type=%d inst=%p rw=%u rh=%u dev_render=%.0fx%.0f dev_out=%.0fx%.0f",
+            static_cast<int>(device_data.sr_type), instance,
+            draw_data.render_width, draw_data.render_height,
+            device_data.render_resolution.x, device_data.render_resolution.y,
+            device_data.output_resolution.x, device_data.output_resolution.y);
+         reshade::log::message(reshade::log::level::info, buf);
+      }
+
       const bool drawn = impl->Draw(instance, native_device_context, draw_data);
 
       graphics_state.Restore(native_device_context);

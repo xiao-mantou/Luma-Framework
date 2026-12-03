@@ -1,7 +1,7 @@
 #define GAME_NFS2015 1
 
 #define ENABLE_NGX 1
-// #define ENABLE_POST_DRAW_DISPATCH_CALLBACK 1
+#define ENABLE_POST_DRAW_DISPATCH_CALLBACK 1
 
 #include "..\..\Core\core.hpp"
 
@@ -49,7 +49,6 @@ public:
       GetGameDeviceData(device_data).dlaa_drew_this_frame = false;
    }
 
-#if 0
    DrawOrDispatchOverrideType OnDrawOrDispatch(
       ID3D11Device* native_device,
       ID3D11DeviceContext* native_device_context,
@@ -68,6 +67,8 @@ public:
 
       auto& gd = GetGameDeviceData(device_data);
       gd.taa_hits++;
+      gd.status = "0x060ACA92 hit (dry run)";
+      return DrawOrDispatchOverrideType::None;
       if (gd.dlaa_drew_this_frame)
       {
          return DrawOrDispatchOverrideType::None;
@@ -131,7 +132,6 @@ public:
       gd.status = "impl->Draw returned false";
       return DrawOrDispatchOverrideType::None;
    }
-#endif
 
    void DrawImGuiSettings(DeviceData& device_data) override
    {

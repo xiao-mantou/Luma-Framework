@@ -67,8 +67,6 @@ public:
 
       auto& gd = GetGameDeviceData(device_data);
       gd.taa_hits++;
-      gd.status = "0x060ACA92 hit (dry run)";
-      return DrawOrDispatchOverrideType::None;
       if (gd.dlaa_drew_this_frame)
       {
          return DrawOrDispatchOverrideType::None;
@@ -121,6 +119,17 @@ public:
       draw_data.jitter_y = 0.0f;
       draw_data.render_width = static_cast<uint32_t>(device_data.render_resolution.x);
       draw_data.render_height = static_cast<uint32_t>(device_data.render_resolution.y);
+      if (draw_data.render_width == 0 || draw_data.render_height == 0)
+      {
+         com_ptr<ID3D11Texture2D> color_tex;
+         if (SUCCEEDED(color_res->QueryInterface(IID_PPV_ARGS(&color_tex))) && color_tex)
+         {
+            D3D11_TEXTURE2D_DESC desc = {};
+            color_tex->GetDesc(&desc);
+            draw_data.render_width = desc.Width;
+            draw_data.render_height = desc.Height;
+         }
+      }
 
       if (impl->Draw(instance, native_device_context, draw_data))
       {

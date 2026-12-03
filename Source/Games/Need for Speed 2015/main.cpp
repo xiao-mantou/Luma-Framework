@@ -196,6 +196,12 @@ public:
       native_device_context->CSSetUnorderedAccessViews(0, 4, null_uavs, nullptr);
       native_device_context->CSSetShaderResources(0, 5, null_srvs);
 
+      if (native_device_context->GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE)
+      {
+         gd.status = "Deferred context (cannot run DLSS directly)";
+         return DrawOrDispatchOverrideType::None;
+      }
+
       if (impl->Draw(instance, native_device_context, draw_data))
       {
          gd.dlaa_drew_this_frame = true;

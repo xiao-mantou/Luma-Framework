@@ -90,6 +90,7 @@ jobs:
           name: Luma-${{ matrix.game }}
           path: |
             **/*.addon
+            **/*.pdb
             Shaders/${{ matrix.game }}/**
           if-no-files-found: warn
           compression-level: 0

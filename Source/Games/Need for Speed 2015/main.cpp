@@ -213,7 +213,7 @@ public:
          od.Height = draw_data.render_height;
          od.MipLevels = 1;
          od.ArraySize = 1;
-         od.Format = DXGI_FORMAT_R11G11B10_FLOAT;
+         od.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
          od.SampleDesc.Count = 1;
          od.Usage = D3D11_USAGE_DEFAULT;
          od.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
@@ -260,10 +260,10 @@ public:
 
       if (drawn)
       {
-         native_device_context->CopyResource(out_res.get(), gd.sr_output_color.get());
+         // TODO: copy R16G16B16A16_FLOAT sr_output_color -> R11G11B10_FLOAT out_res via CS
          gd.dlaa_drew_this_frame = true;
-         gd.status = "DLAA Active";
-         return DrawOrDispatchOverrideType::Replaced;
+         gd.status = "DLAA Active (no copy yet)";
+         return DrawOrDispatchOverrideType::None;
       }
 
       gd.status = "impl->Draw returned false";

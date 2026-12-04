@@ -229,6 +229,20 @@ public:
          gd.status = "failed to create sr_output_color";
          return DrawOrDispatchOverrideType::None;
       }
+      SR::SettingsData settings_data = {};
+      settings_data.output_width = draw_data.render_width;
+      settings_data.output_height = draw_data.render_height;
+      settings_data.render_width = draw_data.render_width;
+      settings_data.render_height = draw_data.render_height;
+      settings_data.hdr = true;
+      settings_data.inverted_depth = true;
+      settings_data.mvs_jittered = false;
+      settings_data.mvs_x_scale = static_cast<float>(draw_data.render_width);
+      settings_data.mvs_y_scale = static_cast<float>(draw_data.render_height);
+      settings_data.auto_exposure = true;
+      settings_data.render_preset = dlss_render_preset;
+      impl->UpdateSettings(instance, native_device_context, settings_data);
+
       draw_data.output_color = gd.sr_output_color.get();
       draw_data.vert_fov = 1.047f;
       draw_data.near_plane = 0.1f;

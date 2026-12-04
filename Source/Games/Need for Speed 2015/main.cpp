@@ -18,6 +18,8 @@ namespace
       uint32_t typed_depth_w = 0;
       uint32_t typed_depth_h = 0;
       com_ptr<ID3D11Texture2D> sr_output_color;
+      com_ptr<ID3D11ShaderResourceView> sr_output_srv;
+      com_ptr<ID3D11ComputeShader> copy_cs;
       uint32_t sr_out_w = 0;
       uint32_t sr_out_h = 0;
    };
@@ -193,19 +195,7 @@ public:
          log_tex("out(u2)", out_res.get());
       }
 
-      // Unbind CS UAVs/SRVs before DLSS evaluates on the same resources
-      ID3D11UnorderedAccessView* null_uavs[4] = {};
-      ID3D11ShaderResourceView* null_srvs[5] = {};
-      native_device_context->CSSetUnorderedAccessViews(0, 4, null_uavs, nullptr);
-      native_device_context->CSSetShaderResources(0, 5, null_srvs);
-
-      if (native_device_context->GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE)
-      {
-         gd.status = "Deferred context (cannot run DLSS directly)";
-         return DrawOrDispatchOverrideType::None;
-      }
-
-      // Create dedicated SR output texture (like Mass Effect Andromeda)
+      // Create dedicated SR output texture + SRV + Copy CS (like Mass Effect Andromeda)
       if (!gd.sr_output_color || gd.sr_out_w != draw_data.render_width || gd.sr_out_h != draw_data.render_height)
       {
          D3D11_TEXTURE2D_DESC od = {};
@@ -218,17 +208,68 @@ public:
          od.Usage = D3D11_USAGE_DEFAULT;
          od.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
          gd.sr_output_color.reset();
-         if (SUCCEEDED(native_device->CreateTexture2D(&od, nullptr, &gd.sr_output_color)))
+         gd.sr_output_srv.reset();
+         if (SUCCEEDED(native_device->CreateTexture2D(&od, nullptr, &gd.sr_output_color)) && gd.sr_output_color)
          {
+            D3D11_SHADER_RESOURCE_VIEW_DESC srv_d = {};
+            srv_d.Format = od.Format;
+            srv_d.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+            srv_d.Texture2D.MipLevels = 1;
+            native_device->CreateShaderResourceView(gd.sr_output_color.get(), &srv_d, &gd.sr_output_srv);
             gd.sr_out_w = draw_data.render_width;
             gd.sr_out_h = draw_data.render_height;
          }
       }
-      if (!gd.sr_output_color)
+      if (!gd.copy_cs)
       {
-         gd.status = "failed to create sr_output_color";
+         static const char* kCopyCsSrc =
+            "Texture2D<float4> src : register(t0);\n"
+            "RWTexture2D<float3> dst : register(u0);\n"
+            "[numthreads(8, 8, 1)]\n"
+            "void main(uint3 id : SV_DispatchThreadID)\n"
+            "{\n"
+            "   uint w, h;\n"
+            "   dst.GetDimensions(w, h);\n"
+            "   if (id.x < w && id.y < h)\n"
+            "      dst[id.xy] = src.Load(int3(id.xy, 0)).rgb;\n"
+            "}\n";
+         if (HMODULE d3dcomp = LoadLibraryA("d3dcompiler_47.dll"))
+         {
+            using PFN_D3DCompile = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*, LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**, ID3DBlob**);
+            if (auto fn = reinterpret_cast<PFN_D3DCompile>(GetProcAddress(d3dcomp, "D3DCompile")))
+            {
+               com_ptr<ID3DBlob> blob;
+               if (SUCCEEDED(fn(kCopyCsSrc, strlen(kCopyCsSrc), "CopyCS", nullptr, nullptr, "main", "cs_5_0", 0, 0, &blob, nullptr)) && blob)
+               {
+                  native_device->CreateComputeShader(blob->GetBufferPointer(), blob->GetBufferSize(), nullptr, &gd.copy_cs);
+               }
+            }
+         }
+      }
+      if (!gd.sr_output_color || !gd.sr_output_srv || !gd.copy_cs)
+      {
+         gd.status = "failed to create sr_output_color / copy_cs";
          return DrawOrDispatchOverrideType::None;
       }
+
+      if (native_device_context->GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE)
+      {
+         gd.status = "Deferred context (cannot run DLSS directly)";
+         return DrawOrDispatchOverrideType::None;
+      }
+
+      // Cache full state BEFORE unbinding CS UAVs/SRVs
+      DrawStateStack<DrawStateStackType::FullGraphics> graphics_state;
+      DrawStateStack<DrawStateStackType::Compute> compute_state;
+      graphics_state.Cache(native_device_context, device_data.uav_max_count);
+      compute_state.Cache(native_device_context, device_data.uav_max_count);
+
+      // Unbind CS UAVs/SRVs before DLSS evaluates on the same resources
+      ID3D11UnorderedAccessView* null_uavs[4] = {};
+      ID3D11ShaderResourceView* null_srvs[5] = {};
+      native_device_context->CSSetUnorderedAccessViews(0, 4, null_uavs, nullptr);
+      native_device_context->CSSetShaderResources(0, 5, null_srvs);
+
       SR::SettingsData settings_data = {};
       settings_data.output_width = draw_data.render_width;
       settings_data.output_height = draw_data.render_height;
@@ -249,11 +290,6 @@ public:
       draw_data.far_plane = 1000.0f;
       draw_data.frame_index = cb_luma_global_settings.FrameIndex;
 
-      DrawStateStack<DrawStateStackType::FullGraphics> graphics_state;
-      DrawStateStack<DrawStateStackType::Compute> compute_state;
-      graphics_state.Cache(native_device_context, device_data.uav_max_count);
-      compute_state.Cache(native_device_context, device_data.uav_max_count);
-
       static bool logged_draw_args = false;
       if (!logged_draw_args)
       {
@@ -269,16 +305,30 @@ public:
 
       const bool drawn = impl->Draw(instance, native_device_context, draw_data);
 
-      graphics_state.Restore(native_device_context);
-      compute_state.Restore(native_device_context);
-
       if (drawn)
       {
-         // TODO: copy R16G16B16A16_FLOAT sr_output_color -> R11G11B10_FLOAT out_res via CS
+         native_device_context->CSSetShader(gd.copy_cs.get(), nullptr, 0);
+         ID3D11UnorderedAccessView* copy_uavs[D3D11_1_UAV_SLOT_COUNT] = {uavs[2].get()};
+         native_device_context->CSSetUnorderedAccessViews(0, (std::max)(device_data.uav_max_count, 4u), copy_uavs, nullptr);
+         ID3D11ShaderResourceView* copy_srv = gd.sr_output_srv.get();
+         native_device_context->CSSetShaderResources(0, 1, &copy_srv);
+         native_device_context->Dispatch((draw_data.render_width + 7) / 8, (draw_data.render_height + 7) / 8, 1);
+
+         ID3D11ShaderResourceView* clr_srv = nullptr;
+         native_device_context->CSSetShaderResources(0, 1, &clr_srv);
+         ID3D11UnorderedAccessView* clr_uav = nullptr;
+         native_device_context->CSSetUnorderedAccessViews(0, 1, &clr_uav, nullptr);
+
+         graphics_state.Restore(native_device_context);
+         compute_state.Restore(native_device_context);
+
          gd.dlaa_drew_this_frame = true;
-         gd.status = "DLAA Active (no copy yet)";
-         return DrawOrDispatchOverrideType::None;
+         gd.status = "DLAA Active";
+         return DrawOrDispatchOverrideType::Replaced;
       }
+
+      graphics_state.Restore(native_device_context);
+      compute_state.Restore(native_device_context);
 
       gd.status = "impl->Draw returned false";
       return DrawOrDispatchOverrideType::None;

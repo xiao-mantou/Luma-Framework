@@ -28,7 +28,6 @@ namespace
       com_ptr<ID3D11ShaderResourceView> sr_output_srv;
       com_ptr<ID3D11ComputeShader> copy_cs;
       com_ptr<ID3D11Buffer> cam_cb_staging;
-      uint32_t cam_log_frames = 0;
       uint32_t sr_out_w = 0;
       uint32_t sr_out_h = 0;
       bool sr_output_recreated = false;
@@ -67,6 +66,8 @@ public:
       auto& gd = GetGameDeviceData(device_data);
       gd.dlaa_drew_this_frame = false;
       gd.cam_valid_this_frame = false;
+      device_data.force_reset_sr = !device_data.has_drawn_sr;
+      device_data.has_drawn_sr = false;
    }
 
    DrawOrDispatchOverrideType OnDrawOrDispatch(
@@ -121,14 +122,6 @@ public:
                            gd.cam_jitter_clip_y = r[7 * 4 + 2];
                            gd.cam_near = r[8 * 4 + 3];
                            gd.cam_valid_this_frame = true;
-                           if (gd.cam_log_frames < 4)
-                           {
-                              char buf[160];
-                              sprintf_s(buf, "[NFS2015] cam_jitter f=%u clip=(%.6f, %.6f) m11=%.4f near=%.4f",
-                                 gd.cam_log_frames, gd.cam_jitter_clip_x, gd.cam_jitter_clip_y, gd.cam_proj_m11, gd.cam_near);
-                              reshade::log::message(reshade::log::level::info, buf);
-                              gd.cam_log_frames++;
-                           }
                         }
                         native_device_context->Unmap(gd.cam_cb_staging.get(), 0);
                      }
@@ -234,7 +227,7 @@ public:
       draw_data.depth_buffer = dlss_depth;
       draw_data.motion_vectors = mv_res.get();
       draw_data.jitter_x = gd.cam_valid_this_frame ? (-gd.cam_jitter_clip_x * 0.5f * static_cast<float>(draw_data.render_width)) : 0.0f;
-      draw_data.jitter_y = gd.cam_valid_this_frame ? (-gd.cam_jitter_clip_y * 0.5f * static_cast<float>(draw_data.render_height)) : 0.0f;
+      draw_data.jitter_y = gd.cam_valid_this_frame ? (gd.cam_jitter_clip_y * 0.5f * static_cast<float>(draw_data.render_height)) : 0.0f;
       draw_data.render_width = static_cast<uint32_t>(device_data.render_resolution.x);
       draw_data.render_height = static_cast<uint32_t>(device_data.render_resolution.y);
       if (draw_data.render_width == 0 || draw_data.render_height == 0)
@@ -360,6 +353,7 @@ public:
       settings_data.render_preset = dlss_render_preset;
       impl->UpdateSettings(instance, native_device_context, settings_data);
 
+      draw_data.reset = device_data.force_reset_sr;
       draw_data.output_color = gd.sr_output_color.get();
       draw_data.vert_fov = (gd.cam_proj_m11 > 0.f) ? (2.f * atanf(1.f / gd.cam_proj_m11)) : 1.047f;
       draw_data.near_plane = gd.cam_near;
@@ -392,6 +386,7 @@ public:
          compute_state.Restore(native_device_context);
 
          gd.dlaa_drew_this_frame = true;
+         device_data.has_drawn_sr = true;
          gd.status = "DLAA Active";
          return DrawOrDispatchOverrideType::Replaced;
       }

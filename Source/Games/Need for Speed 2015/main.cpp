@@ -22,6 +22,7 @@ namespace
       com_ptr<ID3D11ComputeShader> copy_cs;
       uint32_t sr_out_w = 0;
       uint32_t sr_out_h = 0;
+      bool sr_output_recreated = false;
    };
 
    GameDeviceDataNFS2015& GetGameDeviceData(DeviceData& device_data)
@@ -218,6 +219,7 @@ public:
             native_device->CreateShaderResourceView(gd.sr_output_color.get(), &srv_d, &gd.sr_output_srv);
             gd.sr_out_w = draw_data.render_width;
             gd.sr_out_h = draw_data.render_height;
+            gd.sr_output_recreated = true;
          }
       }
       if (!gd.copy_cs)
@@ -305,8 +307,21 @@ public:
 
       const bool drawn = impl->Draw(instance, native_device_context, draw_data);
 
+      static bool logged_drawn = false;
+      if (!logged_drawn)
+      {
+         logged_drawn = true;
+         reshade::log::message(reshade::log::level::info, drawn ? "[NFS2015] impl->Draw returned TRUE" : "[NFS2015] impl->Draw returned FALSE");
+      }
+
       if (drawn)
       {
+         if (std::exchange(gd.sr_output_recreated, false) && device_data.sr_type == SR::Type::DLSS)
+         {
+            SR::SettingsData recreate_settings = settings_data;
+            recreate_settings.mvs_jittered = !recreate_settings.mvs_jittered;
+            impl->UpdateSettings(instance, native_device_context, recreate_settings);
+         }
          native_device_context->CSSetShader(gd.copy_cs.get(), nullptr, 0);
          ID3D11UnorderedAccessView* copy_uavs[D3D11_1_UAV_SLOT_COUNT] = {uavs[2].get()};
          native_device_context->CSSetUnorderedAccessViews(0, (std::max)(device_data.uav_max_count, 4u), copy_uavs, nullptr);

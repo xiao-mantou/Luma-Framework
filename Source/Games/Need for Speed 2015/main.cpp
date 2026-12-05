@@ -52,8 +52,25 @@ public:
       GetShaderDefineData(POST_PROCESS_SPACE_TYPE_HASH).SetDefaultValue('0');
       GetShaderDefineData(EARLY_DISPLAY_ENCODING_HASH).SetDefaultValue('0');
       GetShaderDefineData(VANILLA_ENCODING_TYPE_HASH).SetDefaultValue('0');
-      GetShaderDefineData(GAMMA_CORRECTION_TYPE_HASH).SetDefaultValue('0');
-      GetShaderDefineData(UI_DRAW_TYPE_HASH).SetDefaultValue('0');
+      GetShaderDefineData(GAMMA_CORRECTION_TYPE_HASH).SetDefaultValue('1');
+      GetShaderDefineData(UI_DRAW_TYPE_HASH).SetDefaultValue('2');
+
+      std::vector<std::string> tonemap_hashes = {
+         "D11C7B85",
+         "54D9B89F",
+         "9FEAFC96",
+         "31A59248",
+         "54B0FAE2",
+      };
+      redirected_shader_hashes["Tonemap"] = tonemap_hashes;
+   }
+
+   void LoadConfigs() override
+   {
+      reshade::get_config_value(nullptr, NAME, "BloomStrength", cb_luma_global_settings.GameSettings.BloomStrength);
+      reshade::get_config_value(nullptr, NAME, "VignetteStrength", cb_luma_global_settings.GameSettings.VignetteStrength);
+      reshade::get_config_value(nullptr, NAME, "FilmGrainStrength", cb_luma_global_settings.GameSettings.FilmGrainStrength);
+      reshade::get_config_value(nullptr, NAME, "ShoulderStart", cb_luma_global_settings.GameSettings.ShoulderStart);
    }
 
    void OnCreateDevice(ID3D11Device* native_device, DeviceData& device_data) override
@@ -293,14 +310,14 @@ public:
       {
          static const char* kCopyCsSrc =
             "Texture2D<float4> src : register(t0);\n"
-            "RWTexture2D<float3> dst : register(u0);\n"
+            "RWTexture2D<float4> dst : register(u0);\n"
             "[numthreads(8, 8, 1)]\n"
             "void main(uint3 id : SV_DispatchThreadID)\n"
             "{\n"
             "   uint w, h;\n"
             "   dst.GetDimensions(w, h);\n"
             "   if (id.x < w && id.y < h)\n"
-            "      dst[id.xy] = src.Load(int3(id.xy, 0)).rgb;\n"
+            "      dst[id.xy] = float4(src.Load(int3(id.xy, 0)).rgb, 1.0);\n"
             "}\n";
          if (HMODULE d3dcomp = LoadLibraryA("d3dcompiler_47.dll"))
          {
@@ -405,6 +422,16 @@ public:
       ImGui::Text("NFS2015 TAA (0x060ACA92) hits: %u", gd.taa_hits);
       ImGui::Text("SR type: %d (DLSS = %d)", static_cast<int>(device_data.sr_type), static_cast<int>(SR::Type::DLSS));
       ImGui::Text("Status: %s", gd.status);
+
+      ImGui::SeparatorText("HDR & Post-Processing");
+      if (ImGui::SliderFloat("Bloom", &cb_luma_global_settings.GameSettings.BloomStrength, 0.f, 2.f))
+         reshade::set_config_value(nullptr, NAME, "BloomStrength", cb_luma_global_settings.GameSettings.BloomStrength);
+      if (ImGui::SliderFloat("Vignette", &cb_luma_global_settings.GameSettings.VignetteStrength, 0.f, 2.f))
+         reshade::set_config_value(nullptr, NAME, "VignetteStrength", cb_luma_global_settings.GameSettings.VignetteStrength);
+      if (ImGui::SliderFloat("Film Grain", &cb_luma_global_settings.GameSettings.FilmGrainStrength, 0.f, 2.f))
+         reshade::set_config_value(nullptr, NAME, "FilmGrainStrength", cb_luma_global_settings.GameSettings.FilmGrainStrength);
+      if (ImGui::SliderFloat("HDR Shoulder Start", &cb_luma_global_settings.GameSettings.ShoulderStart, 0.05f, 0.75f))
+         reshade::set_config_value(nullptr, NAME, "ShoulderStart", cb_luma_global_settings.GameSettings.ShoulderStart);
    }
 };
 
@@ -414,10 +441,23 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
    {
       Globals::SetGlobals(PROJECT_NAME, "Need for Speed (2015)", "", 1);
 
-      swapchain_format_upgrade_type = TextureFormatUpgradesType::None;
-      swapchain_upgrade_type = SwapchainUpgradeType::None;
-      texture_format_upgrades_type = TextureFormatUpgradesType::None;
-      force_disable_display_composition = true;
+      cb_luma_global_settings.GameSettings.BloomStrength = 1.0f;
+      cb_luma_global_settings.GameSettings.VignetteStrength = 1.0f;
+      cb_luma_global_settings.GameSettings.FilmGrainStrength = 1.0f;
+      cb_luma_global_settings.GameSettings.ShoulderStart = 0.11f;
+
+      swapchain_format_upgrade_type = TextureFormatUpgradesType::AllowedEnabled;
+      swapchain_upgrade_type = SwapchainUpgradeType::scRGB;
+      texture_format_upgrades_type = TextureFormatUpgradesType::AllowedEnabled;
+      force_disable_display_composition = false;
+      texture_upgrade_formats = {
+         reshade::api::format::r8g8b8a8_unorm,
+         reshade::api::format::r8g8b8a8_unorm_srgb,
+         reshade::api::format::r8g8b8a8_typeless,
+         reshade::api::format::r8g8b8x8_unorm,
+         reshade::api::format::r8g8b8x8_unorm_srgb,
+         reshade::api::format::r11g11b10_float,
+      };
 
       game = new NeedForSpeed2015();
    }

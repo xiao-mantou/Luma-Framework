@@ -12,6 +12,7 @@ namespace
    struct GameDeviceDataNFS2015 final : public GameDeviceData
    {
       bool dlaa_drew_this_frame = false;
+      bool enable_dlaa = true;
       uint32_t taa_hits = 0;
       const char* status = "Waiting for 0x060ACA92";
       com_ptr<ID3D11Texture2D> typed_depth;
@@ -76,6 +77,11 @@ public:
 
       auto& gd = GetGameDeviceData(device_data);
       gd.taa_hits++;
+      if (!gd.enable_dlaa)
+      {
+         gd.status = "DLAA disabled (vanilla TAA)";
+         return DrawOrDispatchOverrideType::None;
+      }
       if (gd.dlaa_drew_this_frame)
       {
          return DrawOrDispatchOverrideType::None;
@@ -280,8 +286,8 @@ public:
       settings_data.hdr = true;
       settings_data.inverted_depth = true;
       settings_data.mvs_jittered = false;
-      settings_data.mvs_x_scale = static_cast<float>(draw_data.render_width);
-      settings_data.mvs_y_scale = static_cast<float>(draw_data.render_height);
+      settings_data.mvs_x_scale = -0.5f * static_cast<float>(draw_data.render_width);
+      settings_data.mvs_y_scale = 0.5f * static_cast<float>(draw_data.render_height);
       settings_data.auto_exposure = true;
       settings_data.render_preset = dlss_render_preset;
       impl->UpdateSettings(instance, native_device_context, settings_data);
@@ -352,6 +358,7 @@ public:
    void DrawImGuiSettings(DeviceData& device_data) override
    {
       auto& gd = GetGameDeviceData(device_data);
+      ImGui::Checkbox("Enable DLAA (replace 0x060ACA92)", &gd.enable_dlaa);
       ImGui::Text("NFS2015 TAA (0x060ACA92) hits: %u", gd.taa_hits);
       ImGui::Text("SR type: %d (DLSS = %d)", static_cast<int>(device_data.sr_type), static_cast<int>(SR::Type::DLSS));
       ImGui::Text("Status: %s", gd.status);

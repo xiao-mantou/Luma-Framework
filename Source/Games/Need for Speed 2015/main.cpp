@@ -55,14 +55,13 @@ public:
       GetShaderDefineData(GAMMA_CORRECTION_TYPE_HASH).SetDefaultValue('1');
       GetShaderDefineData(UI_DRAW_TYPE_HASH).SetDefaultValue('2');
 
-      std::vector<std::string> tonemap_hashes = {
+      redirected_shader_hashes["Tonemap"] = {
          "D11C7B85",
          "54D9B89F",
          "9FEAFC96",
          "31A59248",
          "54B0FAE2",
       };
-      redirected_shader_hashes["Tonemap"] = tonemap_hashes;
    }
 
    void LoadConfigs() override

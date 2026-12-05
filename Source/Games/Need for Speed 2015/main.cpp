@@ -21,6 +21,9 @@ namespace
       com_ptr<ID3D11Texture2D> sr_output_color;
       com_ptr<ID3D11ShaderResourceView> sr_output_srv;
       com_ptr<ID3D11ComputeShader> copy_cs;
+      com_ptr<ID3D11Buffer> cb0_staging;
+      uint32_t cb0_staging_size = 0;
+      uint32_t cb0_log_frames = 0;
       uint32_t sr_out_w = 0;
       uint32_t sr_out_h = 0;
       bool sr_output_recreated = false;
@@ -264,6 +267,52 @@ public:
       {
          gd.status = "Deferred context (cannot run DLSS directly)";
          return DrawOrDispatchOverrideType::None;
+      }
+
+      // Probe cb0[8..15] (g_invJitteredViewProjection vs g_invUnjitteredViewProjection) for first 4 frames
+      if (gd.cb0_log_frames < 4)
+      {
+         com_ptr<ID3D11Buffer> cb0;
+         native_device_context->CSGetConstantBuffers(0, 1, &cb0);
+         if (cb0)
+         {
+            D3D11_BUFFER_DESC bd = {};
+            cb0->GetDesc(&bd);
+            if (bd.ByteWidth >= 256)
+            {
+               if (!gd.cb0_staging || gd.cb0_staging_size != bd.ByteWidth)
+               {
+                  D3D11_BUFFER_DESC sd = {};
+                  sd.ByteWidth = bd.ByteWidth;
+                  sd.Usage = D3D11_USAGE_STAGING;
+                  sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                  gd.cb0_staging.reset();
+                  if (SUCCEEDED(native_device->CreateBuffer(&sd, nullptr, &gd.cb0_staging)))
+                  {
+                     gd.cb0_staging_size = bd.ByteWidth;
+                  }
+               }
+               if (gd.cb0_staging)
+               {
+                  native_device_context->CopyResource(gd.cb0_staging.get(), cb0.get());
+                  D3D11_MAPPED_SUBRESOURCE mapped = {};
+                  if (SUCCEEDED(native_device_context->Map(gd.cb0_staging.get(), 0, D3D11_MAP_READ, 0, &mapped)))
+                  {
+                     const float* f = static_cast<const float*>(mapped.pData);
+                     // cb0[8..11] = floats 32..47, cb0[12..15] = floats 48..63
+                     char buf[256];
+                     sprintf_s(buf, "[NFS2015] cb0 f=%u jit_col0=(%.5f,%.5f,%.5f,%.5f) unjit_col0=(%.5f,%.5f,%.5f,%.5f) diff2=(%.6f,%.6f)",
+                        gd.cb0_log_frames,
+                        f[32], f[33], f[34], f[35],
+                        f[48], f[49], f[50], f[51],
+                        f[40] - f[56], f[41] - f[57]);
+                     reshade::log::message(reshade::log::level::info, buf);
+                     native_device_context->Unmap(gd.cb0_staging.get(), 0);
+                     gd.cb0_log_frames++;
+                  }
+               }
+            }
+         }
       }
 
       // Cache full state BEFORE unbinding CS UAVs/SRVs

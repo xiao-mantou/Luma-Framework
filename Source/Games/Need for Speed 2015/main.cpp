@@ -8,11 +8,17 @@
 namespace
 {
    const uint32_t kTaaResolveCsHash = 0x060ACA92;
+   const uint32_t kVelocityVsHash = 0x92B7F492;
 
    struct GameDeviceDataNFS2015 final : public GameDeviceData
    {
       bool dlaa_drew_this_frame = false;
       bool enable_dlaa = true;
+      bool cam_valid_this_frame = false;
+      float cam_jitter_clip_x = 0.f;
+      float cam_jitter_clip_y = 0.f;
+      float cam_proj_m11 = 1.732f;
+      float cam_near = 0.1f;
       uint32_t taa_hits = 0;
       const char* status = "Waiting for 0x060ACA92";
       com_ptr<ID3D11Texture2D> typed_depth;
@@ -21,9 +27,8 @@ namespace
       com_ptr<ID3D11Texture2D> sr_output_color;
       com_ptr<ID3D11ShaderResourceView> sr_output_srv;
       com_ptr<ID3D11ComputeShader> copy_cs;
-      com_ptr<ID3D11Buffer> cb0_staging;
-      uint32_t cb0_staging_size = 0;
-      uint32_t cb0_log_frames = 0;
+      com_ptr<ID3D11Buffer> cam_cb_staging;
+      uint32_t cam_log_frames = 0;
       uint32_t sr_out_w = 0;
       uint32_t sr_out_h = 0;
       bool sr_output_recreated = false;
@@ -59,7 +64,9 @@ public:
 
    void OnPresent(ID3D11Device* native_device, DeviceData& device_data) override
    {
-      GetGameDeviceData(device_data).dlaa_drew_this_frame = false;
+      auto& gd = GetGameDeviceData(device_data);
+      gd.dlaa_drew_this_frame = false;
+      gd.cam_valid_this_frame = false;
    }
 
    DrawOrDispatchOverrideType OnDrawOrDispatch(
@@ -73,12 +80,70 @@ public:
       bool& updated_cbuffers,
       std::function<void()>* original_draw_dispatch_func) override
    {
+      auto& gd = GetGameDeviceData(device_data);
+
+      // Capture Frostbite viewConstants (cb2) from velocity pass 0x92B7F492 once per frame for subpixel jitter
+      if (!gd.cam_valid_this_frame && original_shader_hashes.Contains(kVelocityVsHash, reshade::api::shader_stage::vertex))
+      {
+         com_ptr<ID3D11DeviceContext1> ctx1;
+         if (SUCCEEDED(native_device_context->QueryInterface(IID_PPV_ARGS(&ctx1))) && ctx1)
+         {
+            com_ptr<ID3D11Buffer> cb2;
+            UINT first_const = 0, num_consts = 0;
+            ctx1->VSGetConstantBuffers1(2, 1, &cb2, &first_const, &num_consts);
+            if (cb2)
+            {
+               D3D11_BUFFER_DESC bd = {};
+               cb2->GetDesc(&bd);
+               const UINT byte_off = first_const * 16u;
+               if (byte_off + 160u <= bd.ByteWidth)
+               {
+                  if (!gd.cam_cb_staging)
+                  {
+                     D3D11_BUFFER_DESC sd = {};
+                     sd.ByteWidth = 160u;
+                     sd.Usage = D3D11_USAGE_STAGING;
+                     sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                     native_device->CreateBuffer(&sd, nullptr, &gd.cam_cb_staging);
+                  }
+                  if (gd.cam_cb_staging)
+                  {
+                     D3D11_BOX box = { byte_off, 0, 0, byte_off + 160u, 1, 1 };
+                     native_device_context->CopySubresourceRegion(gd.cam_cb_staging.get(), 0, 0, 0, 0, cb2.get(), 0, &box);
+                     D3D11_MAPPED_SUBRESOURCE mapped = {};
+                     if (SUCCEEDED(native_device_context->Map(gd.cam_cb_staging.get(), 0, D3D11_MAP_READ, 0, &mapped)))
+                     {
+                        const float* r = static_cast<const float*>(mapped.pData);
+                        if (fabsf(r[5 * 4 + 0]) < 1e-3f && fabsf(r[5 * 4 + 1]) < 1e-3f && fabsf(r[5 * 4 + 2]) < 1e-3f && fabsf(r[5 * 4 + 3] - 1.f) < 1e-3f && fabsf(r[9 * 4 + 2] + 1.f) < 1e-2f)
+                        {
+                           gd.cam_proj_m11 = r[7 * 4 + 1];
+                           gd.cam_jitter_clip_x = r[6 * 4 + 2];
+                           gd.cam_jitter_clip_y = r[7 * 4 + 2];
+                           gd.cam_near = r[8 * 4 + 3];
+                           gd.cam_valid_this_frame = true;
+                           if (gd.cam_log_frames < 4)
+                           {
+                              char buf[160];
+                              sprintf_s(buf, "[NFS2015] cam_jitter f=%u clip=(%.6f, %.6f) m11=%.4f near=%.4f",
+                                 gd.cam_log_frames, gd.cam_jitter_clip_x, gd.cam_jitter_clip_y, gd.cam_proj_m11, gd.cam_near);
+                              reshade::log::message(reshade::log::level::info, buf);
+                              gd.cam_log_frames++;
+                           }
+                        }
+                        native_device_context->Unmap(gd.cam_cb_staging.get(), 0);
+                     }
+                  }
+               }
+            }
+         }
+         return DrawOrDispatchOverrideType::None;
+      }
+
       if (!original_shader_hashes.Contains(kTaaResolveCsHash, reshade::api::shader_stage::compute))
       {
          return DrawOrDispatchOverrideType::None;
       }
 
-      auto& gd = GetGameDeviceData(device_data);
       gd.taa_hits++;
       if (!gd.enable_dlaa)
       {
@@ -168,8 +233,8 @@ public:
       draw_data.output_color = out_res.get();
       draw_data.depth_buffer = dlss_depth;
       draw_data.motion_vectors = mv_res.get();
-      draw_data.jitter_x = 0.0f;
-      draw_data.jitter_y = 0.0f;
+      draw_data.jitter_x = gd.cam_valid_this_frame ? (-gd.cam_jitter_clip_x * 0.5f * static_cast<float>(draw_data.render_width)) : 0.0f;
+      draw_data.jitter_y = gd.cam_valid_this_frame ? (-gd.cam_jitter_clip_y * 0.5f * static_cast<float>(draw_data.render_height)) : 0.0f;
       draw_data.render_width = static_cast<uint32_t>(device_data.render_resolution.x);
       draw_data.render_height = static_cast<uint32_t>(device_data.render_resolution.y);
       if (draw_data.render_width == 0 || draw_data.render_height == 0)
@@ -269,52 +334,6 @@ public:
          return DrawOrDispatchOverrideType::None;
       }
 
-      // Probe cb0[8..15] (g_invJitteredViewProjection vs g_invUnjitteredViewProjection) for first 4 frames
-      if (gd.cb0_log_frames < 4)
-      {
-         com_ptr<ID3D11Buffer> cb0;
-         native_device_context->CSGetConstantBuffers(0, 1, &cb0);
-         if (cb0)
-         {
-            D3D11_BUFFER_DESC bd = {};
-            cb0->GetDesc(&bd);
-            if (bd.ByteWidth >= 256)
-            {
-               if (!gd.cb0_staging || gd.cb0_staging_size != bd.ByteWidth)
-               {
-                  D3D11_BUFFER_DESC sd = {};
-                  sd.ByteWidth = bd.ByteWidth;
-                  sd.Usage = D3D11_USAGE_STAGING;
-                  sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-                  gd.cb0_staging.reset();
-                  if (SUCCEEDED(native_device->CreateBuffer(&sd, nullptr, &gd.cb0_staging)))
-                  {
-                     gd.cb0_staging_size = bd.ByteWidth;
-                  }
-               }
-               if (gd.cb0_staging)
-               {
-                  native_device_context->CopyResource(gd.cb0_staging.get(), cb0.get());
-                  D3D11_MAPPED_SUBRESOURCE mapped = {};
-                  if (SUCCEEDED(native_device_context->Map(gd.cb0_staging.get(), 0, D3D11_MAP_READ, 0, &mapped)))
-                  {
-                     const float* f = static_cast<const float*>(mapped.pData);
-                     // cb0[8..11] = floats 32..47, cb0[12..15] = floats 48..63
-                     char buf[256];
-                     sprintf_s(buf, "[NFS2015] cb0 f=%u jit_col0=(%.5f,%.5f,%.5f,%.5f) unjit_col0=(%.5f,%.5f,%.5f,%.5f) diff2=(%.6f,%.6f)",
-                        gd.cb0_log_frames,
-                        f[32], f[33], f[34], f[35],
-                        f[48], f[49], f[50], f[51],
-                        f[40] - f[56], f[41] - f[57]);
-                     reshade::log::message(reshade::log::level::info, buf);
-                     native_device_context->Unmap(gd.cb0_staging.get(), 0);
-                     gd.cb0_log_frames++;
-                  }
-               }
-            }
-         }
-      }
-
       // Cache full state BEFORE unbinding CS UAVs/SRVs
       DrawStateStack<DrawStateStackType::FullGraphics> graphics_state;
       DrawStateStack<DrawStateStackType::Compute> compute_state;
@@ -342,32 +361,12 @@ public:
       impl->UpdateSettings(instance, native_device_context, settings_data);
 
       draw_data.output_color = gd.sr_output_color.get();
-      draw_data.vert_fov = 1.047f;
-      draw_data.near_plane = 0.1f;
+      draw_data.vert_fov = (gd.cam_proj_m11 > 0.f) ? (2.f * atanf(1.f / gd.cam_proj_m11)) : 1.047f;
+      draw_data.near_plane = gd.cam_near;
       draw_data.far_plane = 1000.0f;
       draw_data.frame_index = cb_luma_global_settings.FrameIndex;
 
-      static bool logged_draw_args = false;
-      if (!logged_draw_args)
-      {
-         logged_draw_args = true;
-         char buf[256];
-         sprintf_s(buf, "[NFS2015] Pre-Draw: sr_type=%d inst=%p rw=%u rh=%u dev_render=%.0fx%.0f dev_out=%.0fx%.0f",
-            static_cast<int>(device_data.sr_type), instance,
-            draw_data.render_width, draw_data.render_height,
-            device_data.render_resolution.x, device_data.render_resolution.y,
-            device_data.output_resolution.x, device_data.output_resolution.y);
-         reshade::log::message(reshade::log::level::info, buf);
-      }
-
       const bool drawn = impl->Draw(instance, native_device_context, draw_data);
-
-      static bool logged_drawn = false;
-      if (!logged_drawn)
-      {
-         logged_drawn = true;
-         reshade::log::message(reshade::log::level::info, drawn ? "[NFS2015] impl->Draw returned TRUE" : "[NFS2015] impl->Draw returned FALSE");
-      }
 
       if (drawn)
       {

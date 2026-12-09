@@ -73,6 +73,9 @@ float3 applyUserTonemap(
    SamplerState colorGradingTextureSampler_s,
    float3 LUTless)
 {
+   untonemapped = max(0.f, untonemapped);
+   LUTless = max(0.f, LUTless);
+
    if (LumaSettings.DisplayMode != 1)
    {
       return SampleFrostbiteLUT(LUTless, colorGradingTexture, colorGradingTextureSampler_s);
@@ -80,16 +83,17 @@ float3 applyUserTonemap(
 
    float peakRatio = max(1.f, LumaSettings.PeakWhiteNits / max(1.f, LumaSettings.GamePaperWhiteNits));
    DICESettings settings = DefaultDICESettings(DICE_TYPE_BY_LUMINANCE_PQ_CORRECT_CHANNELS_BEYOND_PEAK_WHITE);
-   settings.ShoulderStart = clamp(LumaSettings.GameSettings.ShoulderStart, 0.01f, 0.9f);
+   settings.ShoulderStart = clamp(LumaSettings.GameSettings.ShoulderStart, 0.05f, 0.9f);
 
-   // Tonemap untonemapped HDR with DICE in relative white units (1.0 = paper white)
-   float3 tmHDR = DICETonemap(max(0.f, untonemapped), peakRatio, settings);
+   // Clamp input to avoid NaN/Inf in PQ DICE when bright lights hit Bloom
+   float3 safeInput = min(untonemapped, 100.f);
+   float3 tmHDR = max(0.f, DICETonemap(safeInput + 1e-5f, peakRatio, settings));
 
-   // Apply 3D LUT in SDR range and extrapolate highlights smoothly
+   // Apply 3D LUT in SDR range and extrapolate highlights safely
    float3 sdrBase = SampleFrostbiteLUT(LUTless, colorGradingTexture, colorGradingTextureSampler_s);
-   float lumaIn = max(1e-5f, GetLuminance(max(0.f, untonemapped)));
-   float lumaTM = max(1e-5f, GetLuminance(max(0.f, tmHDR)));
-   float highlightRatio = max(1.f, lumaTM / max(1e-4f, GetLuminance(max(0.f, LUTless))));
+   float lumaTM = max(0.f, GetLuminance(tmHDR));
+   float lumaSDR = max(1e-3f, GetLuminance(sdrBase));
+   float highlightRatio = clamp(lumaTM / lumaSDR, 0.f, peakRatio * 2.f);
    float3 graded = sdrBase * highlightRatio;
    return lerp(tmHDR, graded, 0.85f);
 }

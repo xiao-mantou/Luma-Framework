@@ -319,7 +319,7 @@ public:
             "   uint w, h;\n"
             "   dst.GetDimensions(w, h);\n"
             "   if (id.x < w && id.y < h)\n"
-            "      dst[id.xy] = float4(src.Load(int3(id.xy, 0)).rgb, 1.0);\n"
+            "      dst[id.xy] = float4(max(0.0, src.Load(int3(id.xy, 0)).rgb), 1.0);\n"
             "}\n";
          if (HMODULE d3dcomp = LoadLibraryA("d3dcompiler_47.dll"))
          {

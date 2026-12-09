@@ -15,6 +15,7 @@ namespace CB
       float ShoulderStart;
       float ChromaticAberrationStrength;
       float LensDistortionStrength;
+      float ScreenDistortionStrength;
    };
 
    struct LumaGameData

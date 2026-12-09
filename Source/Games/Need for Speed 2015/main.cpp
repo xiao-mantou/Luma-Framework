@@ -426,20 +426,46 @@ public:
       ImGui::Text("Status: %s", gd.status);
 
       ImGui::SeparatorText("HDR & Post-Processing");
+      bool settings_changed = false;
       if (ImGui::SliderFloat("Bloom", &cb_luma_global_settings.GameSettings.BloomStrength, 0.f, 2.f))
+      {
          reshade::set_config_value(nullptr, NAME, "BloomStrength", cb_luma_global_settings.GameSettings.BloomStrength);
+         settings_changed = true;
+      }
       if (ImGui::SliderFloat("Vignette", &cb_luma_global_settings.GameSettings.VignetteStrength, 0.f, 2.f))
+      {
          reshade::set_config_value(nullptr, NAME, "VignetteStrength", cb_luma_global_settings.GameSettings.VignetteStrength);
+         settings_changed = true;
+      }
       if (ImGui::SliderFloat("Film Grain", &cb_luma_global_settings.GameSettings.FilmGrainStrength, 0.f, 2.f))
+      {
          reshade::set_config_value(nullptr, NAME, "FilmGrainStrength", cb_luma_global_settings.GameSettings.FilmGrainStrength);
+         settings_changed = true;
+      }
       if (ImGui::SliderFloat("HDR Shoulder Start", &cb_luma_global_settings.GameSettings.ShoulderStart, 0.05f, 0.75f))
+      {
          reshade::set_config_value(nullptr, NAME, "ShoulderStart", cb_luma_global_settings.GameSettings.ShoulderStart);
+         settings_changed = true;
+      }
       if (ImGui::SliderFloat("Chromatic Aberration", &cb_luma_global_settings.GameSettings.ChromaticAberrationStrength, 0.f, 1.f))
+      {
          reshade::set_config_value(nullptr, NAME, "ChromaticAberrationStrength", cb_luma_global_settings.GameSettings.ChromaticAberrationStrength);
+         settings_changed = true;
+      }
       if (ImGui::SliderFloat("Lens Distortion", &cb_luma_global_settings.GameSettings.LensDistortionStrength, 0.f, 1.f))
+      {
          reshade::set_config_value(nullptr, NAME, "LensDistortionStrength", cb_luma_global_settings.GameSettings.LensDistortionStrength);
+         settings_changed = true;
+      }
       if (ImGui::SliderFloat("Screen Distortion / Raindrops", &cb_luma_global_settings.GameSettings.ScreenDistortionStrength, 0.f, 1.f))
+      {
          reshade::set_config_value(nullptr, NAME, "ScreenDistortionStrength", cb_luma_global_settings.GameSettings.ScreenDistortionStrength);
+         settings_changed = true;
+      }
+      if (settings_changed)
+      {
+         device_data.cb_luma_global_settings_dirty = true;
+      }
    }
 };
 

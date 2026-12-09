@@ -13,6 +13,8 @@ namespace CB
       float VignetteStrength;
       float FilmGrainStrength;
       float ShoulderStart;
+      float ChromaticAberrationStrength;
+      float LensDistortionStrength;
    };
 
    struct LumaGameData

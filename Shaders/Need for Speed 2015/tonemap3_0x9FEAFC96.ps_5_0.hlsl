@@ -58,15 +58,17 @@ void main(
     r0.z = r0.z * r1.x + 1;
     r0.w = filmicLensDistortParams.w * r0.z;
   }
+  r0.w = lerp(1.0, r0.w, LumaSettings.GameSettings.LensDistortionStrength);
   r1.xyzw = r0.xyxy * r0.wwww + float4(0.5,0.5,0.5,0.5);
   r2.xyz = distortionTexture.Sample(distortionTextureSampler_s, v2.xy).xyz;
   r3.xyzw = r2.xyxy * distortionScaleOffset.xyxy + distortionScaleOffset.zwzw;
   r1.xyzw = r3.xyzw + r1.xyzw;
   r2.w = mainTexture.Sample(mainTextureSampler_s, r1.zw).z;
   r3.xyz = tonemapBloomTexture.Sample(tonemapBloomTextureSampler_s, r1.zw).xyz;
+  float2 baseUV = r1.zw;
   r1.xyzw = float4(-0.5,-0.5,-0.5,-0.5) + r1.xyzw;
   r1.xyzw = r1.xyzw + r1.xyzw;
-  r1.xyzw = r1.xyzw * chromostereopsisParams.xyzw + float4(0.5,0.5,0.5,0.5);
+  r1.xyzw = lerp(baseUV.xyxy, r1.xyzw * chromostereopsisParams.xyzw + float4(0.5,0.5,0.5,0.5), LumaSettings.GameSettings.ChromaticAberrationStrength);
   r2.x = mainTexture.Sample(mainTextureSampler_s, r1.xy).x;
   r2.y = mainTexture.Sample(mainTextureSampler_s, r1.zw).y;
   r1.xyz = r3.xyz * r2.zzz + r2.xyw;

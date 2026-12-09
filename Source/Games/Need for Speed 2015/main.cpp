@@ -70,6 +70,8 @@ public:
       reshade::get_config_value(nullptr, NAME, "VignetteStrength", cb_luma_global_settings.GameSettings.VignetteStrength);
       reshade::get_config_value(nullptr, NAME, "FilmGrainStrength", cb_luma_global_settings.GameSettings.FilmGrainStrength);
       reshade::get_config_value(nullptr, NAME, "ShoulderStart", cb_luma_global_settings.GameSettings.ShoulderStart);
+      reshade::get_config_value(nullptr, NAME, "ChromaticAberrationStrength", cb_luma_global_settings.GameSettings.ChromaticAberrationStrength);
+      reshade::get_config_value(nullptr, NAME, "LensDistortionStrength", cb_luma_global_settings.GameSettings.LensDistortionStrength);
    }
 
    void OnCreateDevice(ID3D11Device* native_device, DeviceData& device_data) override
@@ -431,6 +433,10 @@ public:
          reshade::set_config_value(nullptr, NAME, "FilmGrainStrength", cb_luma_global_settings.GameSettings.FilmGrainStrength);
       if (ImGui::SliderFloat("HDR Shoulder Start", &cb_luma_global_settings.GameSettings.ShoulderStart, 0.05f, 0.75f))
          reshade::set_config_value(nullptr, NAME, "ShoulderStart", cb_luma_global_settings.GameSettings.ShoulderStart);
+      if (ImGui::SliderFloat("Chromatic Aberration", &cb_luma_global_settings.GameSettings.ChromaticAberrationStrength, 0.f, 1.f))
+         reshade::set_config_value(nullptr, NAME, "ChromaticAberrationStrength", cb_luma_global_settings.GameSettings.ChromaticAberrationStrength);
+      if (ImGui::SliderFloat("Lens Distortion", &cb_luma_global_settings.GameSettings.LensDistortionStrength, 0.f, 1.f))
+         reshade::set_config_value(nullptr, NAME, "LensDistortionStrength", cb_luma_global_settings.GameSettings.LensDistortionStrength);
    }
 };
 
@@ -444,6 +450,8 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
       cb_luma_global_settings.GameSettings.VignetteStrength = 1.0f;
       cb_luma_global_settings.GameSettings.FilmGrainStrength = 1.0f;
       cb_luma_global_settings.GameSettings.ShoulderStart = 0.11f;
+      cb_luma_global_settings.GameSettings.ChromaticAberrationStrength = 1.0f;
+      cb_luma_global_settings.GameSettings.LensDistortionStrength = 1.0f;
 
       swapchain_format_upgrade_type = TextureFormatUpgradesType::AllowedEnabled;
       swapchain_upgrade_type = SwapchainUpgradeType::scRGB;

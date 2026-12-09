@@ -1,6 +1,7 @@
-#include "./Includes/Common.hlsl"
-#include "./Includes/Color.hlsl"
-#include "./Includes/DICE.hlsl"
+#include "./Includes/GameCBuffers.hlsl"
+#include "../Includes/Common.hlsl"
+#include "../Includes/Color.hlsl"
+#include "../Includes/DICE.hlsl"
 
 #define injectedData LumaSettings.GameSettings
 #define fxBloom BloomStrength

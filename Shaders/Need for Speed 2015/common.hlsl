@@ -1,4 +1,5 @@
 #include "./Includes/Common.hlsl"
+#include "./Includes/Color.hlsl"
 #include "./Includes/DICE.hlsl"
 
 #define injectedData LumaSettings.GameSettings

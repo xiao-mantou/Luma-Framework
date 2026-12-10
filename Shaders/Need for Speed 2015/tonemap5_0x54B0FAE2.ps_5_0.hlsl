@@ -169,7 +169,7 @@ void main(
   r0.xyz = r0.xyz * float3(0.96875,0.96875,0.96875) + float3(0.015625,0.015625,0.015625);
   r0.xyz = colorGradingTexture.Sample(colorGradingTextureSampler_s, r0.xyz).xyz;
   r0.rgb = applyUserTonemap(untonemapped, colorGradingTexture, colorGradingTextureSampler_s, LUTless);
-  o0.w = renodx::color::y::from::BT709(r0.rgb);
+  o0.w = saturate(renodx::color::y::from::BT709(r0.rgb));
   o0.xyz = r0.xyz;
   o0.rgb = PostToneMapScale(o0.rgb);
   return;

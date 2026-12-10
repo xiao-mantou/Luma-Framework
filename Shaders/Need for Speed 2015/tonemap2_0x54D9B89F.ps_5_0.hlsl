@@ -183,7 +183,7 @@ void main(
     r0.rgb = renodx::color::srgb::EncodeSafe(r0.rgb);
     r0.xyz = r0.www * filmGrainColorScale.xyz * injectedData.fxFilmGrain + r0.xyz;
     r0.rgb = renodx::color::srgb::DecodeSafe(r0.rgb);
-  o0.w = renodx::color::y::from::BT709(r0.rgb);
+  o0.w = saturate(renodx::color::y::from::BT709(r0.rgb));
   o0.xyz = r0.xyz;
   o0.rgb = PostToneMapScale(o0.rgb);
   return;

@@ -486,6 +486,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
       swapchain_format_upgrade_type = TextureFormatUpgradesType::AllowedEnabled;
       swapchain_upgrade_type = SwapchainUpgradeType::scRGB;
       texture_format_upgrades_type = TextureFormatUpgradesType::AllowedEnabled;
+      texture_format_upgrades_2d_size_filters = static_cast<uint32_t>(TextureFormatUpgrades2DSizeFilters::SwapchainResolution);
       force_disable_display_composition = false;
       texture_upgrade_formats = {
          reshade::api::format::r8g8b8a8_unorm,

@@ -493,7 +493,6 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
          reshade::api::format::r8g8b8a8_typeless,
          reshade::api::format::r8g8b8x8_unorm,
          reshade::api::format::r8g8b8x8_unorm_srgb,
-         reshade::api::format::r11g11b10_float,
       };
 
       game = new NeedForSpeed2015();

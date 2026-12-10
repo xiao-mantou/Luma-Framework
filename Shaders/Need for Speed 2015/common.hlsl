@@ -75,8 +75,8 @@ float3 applyUserTonemap(
    SamplerState colorGradingTextureSampler_s,
    float3 LUTless)
 {
-   untonemapped = max(0.f, untonemapped);
-   LUTless = max(0.f, LUTless);
+   untonemapped = (isnan(untonemapped) || isinf(untonemapped)) ? 0.f : max(0.f, untonemapped);
+   LUTless = (isnan(LUTless) || isinf(LUTless)) ? 0.f : max(0.f, LUTless);
 
    if (LumaSettings.DisplayMode != 1)
    {

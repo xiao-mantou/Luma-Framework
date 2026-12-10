@@ -71,7 +71,7 @@ void main(
   r1.xyzw = lerp(baseUV.xyxy, r1.xyzw * chromostereopsisParams.xyzw + float4(0.5,0.5,0.5,0.5), LumaSettings.GameSettings.ChromaticAberrationStrength);
   r2.x = mainTexture.Sample(mainTextureSampler_s, r1.xy).x;
   r2.y = mainTexture.Sample(mainTextureSampler_s, r1.zw).y;
-  r1.xyz = r3.xyz * r2.zzz + r2.xyw;
+  r1.xyz = r3.xyz * (r2.zzz * LumaSettings.GameSettings.ScreenDistortionStrength) + r2.xyw;
   r1.xyz = r3.xyz * bloomScale.xyz * injectedData.fxBloom + r1.xyz;
   r1.xyz = colorScale.xyz * r1.xyz;
   r0.xy = vignetteParams.xy * r0.xy * min(1, injectedData.fxVignette);
